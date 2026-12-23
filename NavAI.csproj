@@ -31,6 +31,10 @@
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="iFruitAddon2">
+      <HintPath>E:\Games\Grand Theft Auto V Enhanced\scripts\iFruitAddon2.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="LemonUI.SHVDN3, Version=2.2.0.0, Culture=neutral, processorArchitecture=AMD64">
       <HintPath>..\packages\LemonUI.SHVDN3.2.2.0\lib\net48\LemonUI.SHVDN3.dll</HintPath>
     </Reference>
@@ -96,6 +100,9 @@
   <ItemGroup>
     <Compile Include="Audio.cs" />
     <Compile Include="GPS.cs" />
+    <Compile Include="RouteTrace.cs" />
+    <Compile Include="Landmarks.cs" />
+    <Compile Include="NavigationSettings.cs" />
     <Compile Include="Main.cs" />
     <Compile Include="Menu.cs" />
     <Compile Include="NavInfo.cs" />

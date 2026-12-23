@@ -44,6 +44,7 @@ namespace NavAi
             }
             catch (Exception ex)
             {
+                Diagnostics.Report("route", ex);
                 return null;
             }
         }

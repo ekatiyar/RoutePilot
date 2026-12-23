@@ -1,4 +1,5 @@
 ﻿using GTA;
+using iFruitAddon2;
 using LemonUI;
 using LemonUI.Menus;
 using System;
@@ -9,80 +10,81 @@ namespace NavAi
     public class Menu
     {
         private readonly ObjectPool pool = new ObjectPool();
-
-        private readonly NativeMenu menu;
-
-        private bool isPressed;
-
-        private NativeCheckboxItem voiceAnnouncements;
-
-        private ScriptSettings settings;
-
-        private NativeSliderItem volumeSlider;
-
+        private readonly NativeMenu menu = new NativeMenu("RoutePilot", "GPS Assistant");
+        private readonly CustomiFruit phone = new CustomiFruit();
+        private ScriptSettings settings = NavigationSettings.Current;
+        private Action refresh;
+        private bool syncing;
         private Keys menuKey;
+        private bool isPressed, openFromPhone;
 
         public Menu()
         {
-            settings = ScriptSettings.Load("scripts\\RoutePilot.ini");
-
-
-            string keyName = settings.GetValue("Navigation", "Key", "K");
-
-            if (!Enum.TryParse(keyName, true, out menuKey))
-            {
+            if (!Enum.TryParse(settings.GetValue("Navigation", "Key", "K"), true, out menuKey))
                 menuKey = Keys.K;
-            }
 
-            menu = new NativeMenu("RoutePilot", "GPS Assistant");
-
-            bool enabled = settings.GetValue("Navigation", "VoiceAnnouncements", true);
-
-            int value = settings.GetValue("Navigation", "Volume", 20);
-
-            voiceAnnouncements = new NativeCheckboxItem("Voice Announcements", enabled);
-
-            volumeSlider = new NativeSliderItem("Volume", 100, value);
-
-            menu.Add(voiceAnnouncements);
-
-            menu.Add(volumeSlider);
-
-            voiceAnnouncements.CheckboxChanged += OnVoiceChanged;
-
-            volumeSlider.ValueChanged += OnVolumeChanged;
-
+            var voice = new NativeCheckboxItem("Voice Announcements", settings.GetValue("Navigation", "VoiceAnnouncements", true));
+            var volume = new NativeSliderItem("Volume", 100, settings.GetValue("Navigation", "Volume", 20));
+            refresh = delegate
+            {
+                if (!Enum.TryParse(settings.GetValue("Navigation", "Key", "K"), true, out menuKey)) menuKey = Keys.K;
+                voice.Checked = settings.GetValue("Navigation", "VoiceAnnouncements", true);
+                volume.Value = settings.GetValue("Navigation", "Volume", 20);
+            };
+            menu.Add(voice);
+            menu.Add(volume);
+            voice.CheckboxChanged += delegate { Save("VoiceAnnouncements", voice.Checked); };
+            volume.ValueChanged += delegate { Save("Volume", volume.Value); };
+            AddChoice("Timing", "Turn timing", "When to give the final turn instruction at speed.",
+                "Early", "Standard", "Early", "Earlier");
+            AddChoice("Tier", "GPS type", "Automatic uses the car's equipment. Premium adds landmark directions when available.",
+                "Automatic", "Automatic", "Basic", "Premium");
             pool.Add(menu);
+
+            var contact = new iFruitContact("RoutePilot") { Icon = ContactIcon.ChatIcon };
+            contact.Answered += delegate { openFromPhone = true; };
+            phone.Contacts.Add(contact);
+        }
+
+        private void AddChoice(string key, string title, string description, string fallback, params string[] options)
+        {
+            int index = Array.IndexOf(options, settings.GetValue("Navigation", key, fallback));
+            var item = new NativeListItem<string>(title, description, options);
+            item.SelectedIndex = index >= 0 ? index : Array.IndexOf(options, fallback);
+            refresh += delegate
+            {
+                int selected = Array.IndexOf(options, settings.GetValue("Navigation", key, fallback));
+                item.SelectedIndex = selected >= 0 ? selected : Array.IndexOf(options, fallback);
+            };
+            menu.Add(item);
+            item.ItemChanged += delegate { Save(key, item.SelectedItem); };
+        }
+
+        private void Save<T>(string key, T value)
+        {
+            if (!syncing) NavigationSettings.Save(key, value);
         }
 
         public void Process()
         {
-            
-            if (Game.IsKeyPressed(menuKey)){
-                if (!isPressed)
-                {
-                    menu.Visible = !menu.Visible;
-                    isPressed = true;
-                }
-            }
-            else
+            if (settings != NavigationSettings.Current)
             {
-                isPressed = false;
+                settings = NavigationSettings.Current;
+                syncing = true;
+                try { refresh(); }
+                finally { syncing = false; }
             }
-
+            phone.Update();
+            bool pressed = Game.IsKeyPressed(menuKey);
+            if (pressed && !isPressed) menu.Visible = !menu.Visible;
+            isPressed = pressed;
             pool.Process();
-        }
-
-        private void OnVoiceChanged(object sender, EventArgs e)
-        {
-            settings.SetValue("Navigation", "VoiceAnnouncements", voiceAnnouncements.Checked);
-            settings.Save();
-        }
-
-        private void OnVolumeChanged(object sender, EventArgs e)
-        {
-            settings.SetValue("Navigation", "Volume", volumeSlider.Value);
-            settings.Save();
+            if (openFromPhone)
+            {
+                openFromPhone = false;
+                phone.Close();
+                menu.Visible = true;
+            }
         }
     }
 }

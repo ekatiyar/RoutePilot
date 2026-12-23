@@ -1,13 +1,11 @@
 ﻿using System;
 using GTA;
 using GTA.Math;
-using LemonUI.Menus;
 
 namespace NavAi
 {
     public class Main : Script
     {
-        private bool isFirstTimeInVehicle = true;
         private bool hasNavigationStarted = false;
 
         private Vehicle currentVehicle = null;
@@ -18,126 +16,114 @@ namespace NavAi
 
         private readonly Menu menu = new Menu();
 
+        private readonly RouteTrace trace = new RouteTrace();
+        private readonly Landmarks landmarks = new Landmarks();
+        private Vector3 destination;
         private int lastNavigationUpdate;
 
         public Main()
         {
             Tick += OnTick;
+            Aborted += delegate { EndRoute(); };
             Interval = 0;
         }
 
         private void OnTick(object sender, EventArgs e)
         {
-            menu.Process();
-            if (Game.GameTime - lastNavigationUpdate < 500)
-                return;
-
-            lastNavigationUpdate = Game.GameTime;
-
-            
             try
             {
+                menu.Process();
+                int now = Game.GameTime;
+                if (unchecked((uint)(now - lastNavigationUpdate)) < 250) return;
+                lastNavigationUpdate = now;
+                NavigationSettings.Refresh(now);
                 Ped player = Game.Player.Character;
-                // Player left the vehicle
-                if (!player.IsInVehicle())
+                Vehicle vehicle = player.IsInVehicle() ? player.CurrentVehicle : null;
+                if (currentVehicle != vehicle)
                 {
-                    isFirstTimeInVehicle = true;
-                    hasNavigationStarted = false;
-
-                    currentVehicle = null;
-                    vehicleHasGPS = false;
-
-                    navigationManager.Reset();
-                    return;
-                }
-
-                ScriptSettings settings = ScriptSettings.Load("scripts\\RoutePilot.ini");
-                bool isVoiceEnabled = settings.GetValue("Navigation", "VoiceAnnouncements", true);
-
-                if (!isVoiceEnabled)
-                {
-                    navigationManager.Reset();
-                    hasNavigationStarted = false;
-                    return;
-                    // No need to do this as user does not want voice announcements
-                }
-
-                Vehicle vehicle = player.CurrentVehicle;
-
-                // Ignore unsupported vehicles
-                if (vehicle == null ||
-                    vehicle.IsAircraft ||
-                    vehicle.IsBicycle ||
-                    vehicle.IsMotorcycle ||
-                    vehicle.IsBoat)
-                {
-                    return;
-                }
-
-                // Vehicle changed
-                if (vehicle != currentVehicle)
-                {
+                    EndRoute();
                     currentVehicle = vehicle;
-                    vehicleHasGPS = DoesVehicleHaveGPS(vehicle);
-
-                    hasNavigationStarted = false;
-                    navigationManager.Reset();
+                    vehicleHasGPS = vehicle != null && !vehicle.IsAircraft && !vehicle.IsBicycle &&
+                        !vehicle.IsMotorcycle && !vehicle.IsBoat && DoesVehicleHaveGPS(vehicle);
                 }
+                if (!vehicleHasGPS) return;
 
-                // Vehicle doesn't have GPS
-                if (!vehicleHasGPS)
-                    return;
-
-                // First time entering vehicle
-                if (isFirstTimeInVehicle)
+                var settings = NavigationSettings.Current;
+                if (!settings.GetValue("Navigation", "VoiceAnnouncements", true))
                 {
-                    isFirstTimeInVehicle = false;
-
-                    // Optional startup sound
-                    // navigationManager.PlayCalculating();
+                    EndRoute();
+                    return;
                 }
 
+                string tier = settings.GetValue("Navigation", "Tier", "Automatic");
+                bool premium = tier == "Premium" || (tier != "Basic" && Landmarks.Premium(vehicle));
+                navigationManager.Basic = !premium;
                 Blip waypoint = World.WaypointBlip;
-
-                // No waypoint
                 if (waypoint == null || !waypoint.Exists())
                 {
-                    if (navigationManager.HasPreviousTurn)
+                    if (hasNavigationStarted)
                     {
-                        navigationManager.PlayArrived();
+                        var pos = vehicle.Position;
+                        float x = pos.X - destination.X, y = pos.Y - destination.Y;
+                        EndRoute();
+                        if (x*x + y*y <= 40*40) navigationManager.PlayArrived();
                     }
-
-                    hasNavigationStarted = false;
-                    navigationManager.Reset();
                     return;
                 }
 
-                // Waypoint created
-                if (!hasNavigationStarted)
+                bool starting = !hasNavigationStarted;
+                if (starting || !Landmarks.Close(destination, waypoint.Position))
                 {
+                    EndRoute();
+                    destination = waypoint.Position;
                     hasNavigationStarted = true;
-                    navigationManager.PlayCalculating();
                 }
 
                 NavigationInfo navigationInfo = gps.GetTurn(waypoint.Position);
-
-                if (navigationInfo == null)
-                    return;
+                if (navigationInfo == null) return;
 
                 float speed = vehicle.Speed;
 
-                navigationManager.Update(navigationInfo, speed);
+                string timing = settings.GetValue("Navigation", "Timing", "Early");
+                float lead = timing == "Standard" ? 2.5f : timing == "Earlier" ? 4.25f : 3.35f;
+                NavigationInfo cue = null;
+                if (navigationInfo.Distance <= 340 || navigationInfo.Turn == 2)
+                {
+                    try { cue = landmarks.Ahead(vehicle, navigationInfo, premium, lead); }
+                    catch (Exception ex) { landmarks.Reset(); Diagnostics.Report("landmark", ex); }
+                }
+                bool waiting = cue == null && landmarks.Pending && navigationInfo.Distance > speed * (lead + 0.25f);
+                if (starting && !waiting && cue == null && navigationInfo.Distance > 500)
+                    navigationManager.PlayCalculating();
+                if (!waiting)
+                    navigationManager.Update(cue ?? navigationInfo, speed, lead);
+                if (settings.GetValue("Navigation", "TraceRoute", false))
+                {
+                    trace.Decision(navigationInfo, cue ?? navigationInfo, speed, waiting ? "pending" : navigationManager.LastClip);
+                    trace.Sample(vehicle, navigationInfo, waypoint.Position);
+                }
             }
             catch (Exception ex)
             {
-                GTA.UI.Screen.ShowSubtitle(ex.ToString(), 5000);
+                if (Diagnostics.Report("navigation", ex))
+                    GTA.UI.Screen.ShowSubtitle("RoutePilot interrupted. See RoutePilot.errors.log.", 3500);
             }
+        }
+
+        private void EndRoute()
+        {
+            hasNavigationStarted = false;
+            landmarks.Reset();
+            navigationManager.Reset();
         }
 
         private bool DoesVehicleHaveGPS(Vehicle vehicle)
         {
+            if ((VehicleHash)vehicle.Model.Hash == VehicleHash.Bodhi2) return true;
             switch (vehicle.ClassType)
             {
+                case VehicleClass.Compacts:
+                case VehicleClass.Muscle:
                 case VehicleClass.Sedans:
                 case VehicleClass.Coupes:
                 case VehicleClass.SUVs:
