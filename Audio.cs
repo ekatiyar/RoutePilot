@@ -7,15 +7,13 @@ namespace NavAi
 {
     public class AudioPlayer
     {
-        internal bool Basic { get; set; }
         private Playback current;
 
-        public void Play(string fileName, string fallback = null)
+        public void Play(string fileName)
         {
             Stop();
             string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "nav_audios");
-            string path = Basic ? Path.Combine(dir, fileName + ".mp3")
-                                : Path.Combine(dir, "voice", fileName + ".wav");
+            string path = Path.Combine(dir, fileName + ".mp3");
             if (File.Exists(path))
             {
                 var clip = new Playback();
@@ -44,7 +42,6 @@ namespace NavAi
                 }
             }
             else Diagnostics.Report("missing clip", new FileNotFoundException(path));
-            if (fallback != null) Play(fallback);
         }
 
         public void Stop() => Interlocked.Exchange(ref current, null)?.Close(true);

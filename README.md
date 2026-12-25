@@ -4,6 +4,12 @@
 
 ---
 
+## Enhanced Story Mode build
+
+All supported vehicles use the original MP3 recordings and distance guidance. RoutePilot can give a 300 m or 100 m warning, then adjusts the final call to your speed. Open the RoutePilot phone contact or press K to change volume, voice announcements and timing.
+
+Build with `bash build.sh`. Install `out/RoutePilot.dll` in the game's `scripts` folder. Keep the original `scripts/nav_audios/*.mp3` files, iFruitAddon2, LemonUI and NAudio dependencies in place. The build does not bundle the original recordings.
+
 ## ✨ Features
 
 - 🎙️ Realistic turn-by-turn voice navigation
@@ -57,6 +63,8 @@ Edit **`RoutePilot.ini`** to customize RoutePilot.
 VoiceAnnouncements=true
 Volume=20
 Key=K
+Timing=Early
+TraceRoute=True
 ```
 
 ### Settings
@@ -66,6 +74,8 @@ Key=K
 | `VoiceAnnouncements` | Enable or disable spoken navigation |
 | `Volume` | Navigation voice volume (0-100) |
 | `Key` | Opens the RoutePilot settings menu |
+| `Timing` | Standard, Early or Earlier |
+| `TraceRoute` | Log route samples and decisions to `scripts/RoutePilot.trace.log` |
 
 ---
 

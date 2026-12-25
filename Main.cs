@@ -55,9 +55,6 @@ namespace NavAi
                     return;
                 }
 
-                string tier = settings.GetValue("Navigation", "Tier", "Automatic");
-                bool premium = tier == "Premium" || (tier != "Basic" && Landmarks.Premium(vehicle));
-                navigationManager.Basic = !premium;
                 Blip waypoint = World.WaypointBlip;
                 if (waypoint == null || !waypoint.Exists())
                 {

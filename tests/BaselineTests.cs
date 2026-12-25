@@ -90,9 +90,9 @@ namespace GTA
     {
         public static bool VoiceEnabled, TraceEnabled;
         public static int Loads;
-        public static string Tier, Timing;
+        public static string Timing;
         public string GetValue(string section, string key, string fallback) =>
-            (key == "Tier" ? Tier : Timing) ?? fallback;
+            key == "Timing" ? Timing ?? fallback : fallback;
         public bool Save() {return true;}
         public static ScriptSettings Load(string path)
         {
@@ -137,10 +137,9 @@ namespace NavAi
     public class AudioPlayer
     {
         public static readonly List<string> Clips = new List<string>();
-        public static bool Stopped, LastBasic;
-        public bool Basic { get; set; }
+        public static bool Stopped;
         public void Stop() { Stopped = true; }
-        public void Play(string clip, string fallback = null) { LastBasic = Basic; Clips.Add(clip); }
+        public void Play(string clip) { Clips.Add(clip); }
     }
 }
 
@@ -625,20 +624,6 @@ public static class BaselineTests
         Expect("turn_left_100");
     }
 
-    private static void VehicleTiers()
-    {
-        var car = new Vehicle { ClassType = VehicleClass.Sedans };
-        if (Landmarks.Premium(car)) throw new Exception("ordinary sedan");
-        car.Model.Hash = (int)VehicleHash.Tailgater;
-        if (!Landmarks.Premium(car)) throw new Exception("Michael");
-        car.Model.Hash = (int)VehicleHash.Bodhi2;
-        car.ClassType = VehicleClass.OffRoad;
-        Script script = Create(car);
-        World.WaypointBlip = new Blip();
-        Input(script, 3, 100);
-        Expect("turn_left_100");
-    }
-
     private static void TraceLimits()
     {
         if (Function.Samples != 0) throw new Exception("Tracing must default off");
@@ -721,7 +706,7 @@ public static class BaselineTests
     {
         foreach (Action test in new Action[] {
             TraceLimits, JunctionGeometry, SlowTraffic, RecordedBraking, MissedFinal, WaypointLifecycle, Thresholds, VehicleEligibility, Mute,
-            DirectionChangeAndReroute, LaneDrift, ConsecutiveSameDirection, QuietApproach, Overrides, TightTurns, StraightBeforeTurn, FastApproach, EarlyGeometry, SharedGuidance, FinalRetry, StraightLookahead, OffRoadVehicleWithGps, VehicleTiers, RecordedBends, AmbiguousJunction, StableCorrection, SettingsAreCached, VehicleSwitchAndAbort, TraceEnabled, SharpTurns, RecordedAdvances, HighwayLookahead, AdjacentLefts })
+            DirectionChangeAndReroute, LaneDrift, ConsecutiveSameDirection, QuietApproach, Overrides, TightTurns, StraightBeforeTurn, FastApproach, EarlyGeometry, SharedGuidance, FinalRetry, StraightLookahead, OffRoadVehicleWithGps, RecordedBends, AmbiguousJunction, StableCorrection, SettingsAreCached, VehicleSwitchAndAbort, TraceEnabled, SharpTurns, RecordedAdvances, HighwayLookahead, AdjacentLefts })
         {
             try { test(); } catch (Exception e) { AudioPlayer.Clips.Clear(); Function.Available = false; Function.BendAt=80; Console.Error.WriteLine(test.Method.Name + ": " + e.Message); Environment.ExitCode=1; continue; }
             Console.WriteLine("PASS " + test.Method.Name);

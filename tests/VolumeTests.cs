@@ -105,10 +105,10 @@ static class VolumeTests
         if (!condition) throw new InvalidOperationException(message);
     }
 
-    private static string ClipPath(string clip, bool basic)
+    private static string ClipPath(string clip)
     {
         string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "nav_audios");
-        return basic ? Path.Combine(dir, clip + ".mp3") : Path.Combine(dir, "voice", clip + ".wav");
+        return Path.Combine(dir, clip + ".mp3");
     }
 
     private static WaveOutEvent Latest() => WaveOutEvent.Created[WaveOutEvent.Created.Count - 1];
@@ -119,34 +119,26 @@ static class VolumeTests
         Check(output.Reader.Disposals == 1, "Reader was not disposed exactly once");
     }
 
-    private static void VoiceSelectionVolumeAndFallback()
+    private static void VolumeAndInvalidClips()
     {
         var audio = new AudioPlayer();
-        foreach (bool basic in new[] { true, false, true })
+        foreach (int volume in new[] { 20, 0, 100 })
         {
-            audio.Basic = basic;
-            foreach (int volume in new[] { 20, 0, 100 })
-            {
-                GTA.ScriptSettings.Volume = volume;
-                audio.Play(Matched);
-                var output = Latest();
-                Check(output.Reader.Path == ClipPath(Matched, basic), "Wrong voice");
-                Check(output.Reader.Volume == volume / 100f, "Wrong volume");
-                Check(output.Plays == 1, "Clip did not play");
-            }
-            foreach (var clip in new[] { Missing, Corrupt })
-            {
-                var previous = Latest();
-                audio.Play(clip, Matched);
-                var fallback = Latest();
-                Check(previous != fallback, "Fallback did not play");
-                Check(fallback.Reader.Path == ClipPath(Matched, basic), "Wrong fallback tier");
-                Disposed(previous);
-            }
+            GTA.ScriptSettings.Volume = volume;
+            audio.Play(Matched);
+            var output = Latest();
+            Check(output.Reader.Path == ClipPath(Matched), "Wrong clip path");
+            Check(output.Reader.Volume == volume / 100f, "Wrong volume");
+            Check(output.Plays == 1, "Clip did not play");
         }
-        var final = Latest();
-        audio.Stop();
-        Disposed(final);
+        foreach (var clip in new[] { Missing, Corrupt })
+        {
+            audio.Play(Matched);
+            var previous = Latest();
+            audio.Play(clip);
+            Check(previous == Latest(), "Invalid clip opened a playback device");
+            Disposed(previous);
+        }
     }
 
     private static void PlaybackSettingsCache()
@@ -218,19 +210,16 @@ static class VolumeTests
         var clips = new List<string>();
         try
         {
-            foreach (bool basic in new[] { true, false })
+            foreach (string clip in new[] { Matched, Replacement, Corrupt })
             {
-                foreach (string clip in new[] { Matched, Replacement, Corrupt })
-                {
-                    var path = ClipPath(clip, basic);
-                    Directory.CreateDirectory(Path.GetDirectoryName(path));
-                    using (new FileStream(path, FileMode.CreateNew)) {}
-                    clips.Add(path);
-                }
+                var path = ClipPath(clip);
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                using (new FileStream(path, FileMode.CreateNew)) {}
+                clips.Add(path);
             }
 
             int failures = 0;
-            foreach (Action test in new Action[] { VoiceSelectionVolumeAndFallback, PlaybackSettingsCache, ReplacementAndLateCallbacks, DeviceFailures })
+            foreach (Action test in new Action[] { VolumeAndInvalidClips, PlaybackSettingsCache, ReplacementAndLateCallbacks, DeviceFailures })
             {
                 try { test(); Console.WriteLine("PASS " + test.Method.Name); }
                 catch (Exception ex) { Console.Error.WriteLine(test.Method.Name + ": " + ex.Message); failures++; }

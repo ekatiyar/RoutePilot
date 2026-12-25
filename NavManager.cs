@@ -12,7 +12,6 @@ namespace NavAi
         private GTA.Math.Vector3? corner;
         private int lastSeen;
         private float lastDistance, finalDistance, finalSpeed;
-        internal bool Basic { set => audio.Basic = value; }
         public bool HasPreviousTurn => turn != 0;
         internal string LastClip { get; private set; }
 

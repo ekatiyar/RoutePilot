@@ -18,11 +18,11 @@ class SettingsTests
             var original = NavigationSettings.Current;
             File.WriteAllText(path, "[Navigation]\nVolume = 45\nTraceRoute = True\n");
             File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(-1));
-            NavigationSettings.Save("Tier", "Basic");
+            NavigationSettings.Save("Timing", "Standard");
             var saved = ScriptSettings.Load(path);
             if (saved.GetValue("Navigation", "Volume", 0) != 45 ||
                 !saved.GetValue("Navigation", "TraceRoute", false) ||
-                saved.GetValue("Navigation", "Tier", "") != "Basic")
+                saved.GetValue("Navigation", "Timing", "") != "Standard")
                 throw new Exception("Menu save lost external changes");
             Console.WriteLine("PASS preserve external changes on menu save");
             File.WriteAllText(path, "[Navigation]\nVolume = 19\nTraceRoute = True\n");

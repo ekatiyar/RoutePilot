@@ -37,8 +37,6 @@ namespace NavAi
             volume.ValueChanged += delegate { Save("Volume", volume.Value); };
             AddChoice("Timing", "Turn timing", "When to give the final turn instruction at speed.",
                 "Early", "Standard", "Early", "Earlier");
-            AddChoice("Tier", "GPS type", "Automatic uses the car's equipment. Premium adds landmark directions when available.",
-                "Automatic", "Automatic", "Basic", "Premium");
             pool.Add(menu);
 
             var contact = new iFruitContact("RoutePilot") { Icon = ContactIcon.ChatIcon };

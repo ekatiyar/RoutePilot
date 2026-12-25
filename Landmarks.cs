@@ -13,22 +13,6 @@ namespace NavAi
         int previousTurn, previousTime;
         Vector3 previousPoint;
 
-        internal static bool Premium(Vehicle car)
-        {
-            switch ((VehicleHash)car.Model.Hash)
-            {
-                case VehicleHash.Buffalo2:
-                case VehicleHash.Tailgater: return true;
-                case VehicleHash.Bodhi2:
-                case VehicleHash.Sultan:
-                case VehicleHash.Primo:
-                case VehicleHash.Emperor:
-                case VehicleHash.Emperor2: return false;
-            }
-            return car.ClassType == VehicleClass.Super || car.ClassType == VehicleClass.Sports ||
-                   car.ClassType == VehicleClass.Coupes;
-        }
-
         internal bool Pending => previousTurn != 0 && previousTime == Game.GameTime;
         internal void Reset() => previousTurn = 0;
 
