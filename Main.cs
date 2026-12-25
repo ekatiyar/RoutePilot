@@ -89,10 +89,15 @@ namespace NavAi
                 NavigationInfo cue = null;
                 if (navigationInfo.Distance <= 340 || navigationInfo.Turn == 2)
                 {
-                    try { cue = landmarks.Ahead(vehicle, navigationInfo, premium, lead); }
+                    try
+                    {
+                        cue = landmarks.Ahead(vehicle, navigationInfo);
+                        if (cue == null) navigationInfo.Corner = Landmarks.Corner(vehicle, navigationInfo);
+                    }
                     catch (Exception ex) { landmarks.Reset(); Diagnostics.Report("landmark", ex); }
                 }
-                bool waiting = cue == null && landmarks.Pending && navigationInfo.Distance > speed * (lead + 0.25f);
+                bool waiting = cue == null && landmarks.Pending &&
+                    (navigationInfo.Turn == 6 || navigationInfo.Turn == 7 || navigationInfo.Distance > speed * (lead + 0.25f));
                 if (starting && !waiting && cue == null && navigationInfo.Distance > 500)
                     navigationManager.PlayCalculating();
                 if (!waiting)

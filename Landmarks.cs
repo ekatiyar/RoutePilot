@@ -44,17 +44,36 @@ namespace NavAi
         internal static bool Close(Vector3 a, Vector3 b) =>
             Math.Abs(a.Z-b.Z) < 4 && (a.X-b.X)*(a.X-b.X)+(a.Y-b.Y)*(a.Y-b.Y) < 400;
 
-        internal NavigationInfo Ahead(Vehicle car, NavigationInfo raw, bool premium, float lead)
+        internal static Vector3? Corner(Vehicle car, NavigationInfo info)
+        {
+            float d = info.Distance;
+            if (info.Direction != 3 && info.Direction != 4 || d < 12 || d > 340) return null;
+            using (var pos = new OutputArgument())
+            {
+                if (!Function.Call<bool>(Hash.GET_POS_ALONG_GPS_TYPE_ROUTE, pos, true, d, 0)) return null;
+                var b = pos.GetResult<Vector3>();
+                var origin = car.Position;
+                float x = b.X-origin.X, y = b.Y-origin.Y;
+                if (x*x+y*y > (d+12)*(d+12)) return null;
+                if (!Function.Call<bool>(Hash.GET_POS_ALONG_GPS_TYPE_ROUTE, pos, true, Math.Max(0,d-15), 0)) return null;
+                var a = pos.GetResult<Vector3>();
+                if (!Function.Call<bool>(Hash.GET_POS_ALONG_GPS_TYPE_ROUTE, pos, true, d+15, 0)) return null;
+                var c = pos.GetResult<Vector3>();
+                if (!Close(a,b) || !Close(b,c) || Bend(a,b,c) != info.Direction) return null;
+                return b;
+            }
+        }
+
+        internal NavigationInfo Ahead(Vehicle car, NavigationInfo raw)
         {
             if (car.Speed < 2 || raw.Turn < 2 || raw.Turn > 7) return null;
-            bool reported = raw.Turn == 3 || raw.Turn == 4;
-            if (reported && (!premium || raw.Distance > 210 || raw.Distance <= car.Speed * (lead + 0.25f))) return null;
-            int first = -1;
+            if (raw.Turn == 3 || raw.Turn == 4) return null;
+            bool highway = false;
             using (var pos = new OutputArgument())
             using (var density = new OutputArgument())
             using (var bits = new OutputArgument())
             {
-                for (int i = 0; i < (reported ? 24 : points.Length); i++)
+                for (int i = 0; i < points.Length; i++)
                 {
                     if (!Function.Call<bool>(Hash.GET_POS_ALONG_GPS_TYPE_ROUTE, pos, true, i*10f, 0)) return null;
                     var p = points[i] = pos.GetResult<Vector3>();
@@ -62,8 +81,7 @@ namespace NavAi
                     if (i > 0 && !Close(p, points[i-1])) return null;
                     if (!Function.Call<bool>(Hash.GET_VEHICLE_NODE_PROPERTIES, p.X,p.Y,p.Z,density,bits)) return null;
                     flags[i] = bits.GetResult<int>();
-                    if ((flags[i] & Highway) != 0) return null;
-                    if (first < 0 && (flags[i] & (Junction|Light)) != 0) first = i;
+                    highway |= (flags[i] & Highway) != 0;
                     if (i < 4) continue;
                     int k = i-2;
                     int turn = Bend(points[k-2], points[k], p);
@@ -72,20 +90,14 @@ namespace NavAi
                     bool ambiguous = raw.Turn == 6 || raw.Turn == 7;
                     if (ambiguous && Math.Abs(raw.Distance-k*10) > 20) return null;
                     if (k < (ambiguous ? 3 : 4) || (nearby & (Junction|Light)) == 0) return null;
-                    if (reported && (turn != raw.Turn || Math.Abs(raw.Distance-k*10) > 25)) return null;
-                    bool light = (nearby & Light) != 0;
-                    if (!reported && !light && (flags[k] & Junction) == 0) return null;
-                    bool landmark = premium && first >= k-2 && k <= 21 &&
-                                    (light || (reported && (flags[k] & Junction) != 0));
-                    if (reported && !landmark) return null;
+                    if (highway && (nearby & Junction) == 0) return null;
                     bool stable = previousTurn == turn && Game.GameTime-previousTime < 900 &&
                                   Close(previousPoint, points[k]);
                     previousTurn = turn;
                     previousTime = Game.GameTime;
                     previousPoint = points[k];
                     if (!stable) return null;
-                    return new NavigationInfo { Turn=turn, Distance=reported ? raw.Distance : k*10,
-                        Cue=landmark ? (light ? "_light" : "_next") : null };
+                    return new NavigationInfo { Turn=turn, Corner=points[k], Distance=k*10 };
                 }
             }
             return null;

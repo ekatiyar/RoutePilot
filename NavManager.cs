@@ -6,9 +6,11 @@ namespace NavAi
     public class NavigationManager
     {
         private readonly AudioPlayer audio = new AudioPlayer();
-        private enum Stage { None, Distance, Near, Final }
+        private enum Stage { None, Advance, Final }
         private Stage stage;
         private int turn, pending, since, lastCorrection, readyAt, lastSpoken;
+        private GTA.Math.Vector3? corner;
+        private int lastSeen;
         private float lastDistance, finalDistance, finalSpeed;
         internal bool Basic { set => audio.Basic = value; }
         public bool HasPreviousTurn => turn != 0;
@@ -19,7 +21,7 @@ namespace NavAi
             LastClip = null;
             if (info == null || !(info.Distance >= 0) || float.IsInfinity(info.Distance)) return;
             int now = Game.GameTime;
-            int code = info.Turn;
+            int code = info.Direction;
             float d = info.Distance;
             if (pending != code) { pending = code; since = now; }
 
@@ -35,25 +37,27 @@ namespace NavAi
                 }
                 return;
             }
-            if (code != 3 && code != 4 && code != 7) return;
-            if (code == 7 && now-since < 500) return;
-            if (code != turn && (turn == 3 || turn == 4) && info.Cue == null &&
+            if (code != 3 && code != 4) return;
+            if (code != turn && (turn == 3 || turn == 4) &&
                 now-since < (d <= speed * 4 ? 200 : 500)) return;
 
-            if (turn != code || (d > lastDistance + 35 && (stage == Stage.Final || (stage != Stage.None && lastDistance <= 45))))
+            bool different = corner.HasValue && info.Corner.HasValue &&
+                !Landmarks.Close(corner.Value, info.Corner.Value);
+            bool jumped = d > lastDistance + 35 && (stage == Stage.Final || lastDistance <= 45);
+            bool missingCorner = !corner.HasValue || !info.Corner.HasValue;
+            bool newApproach = now-lastSeen > 6000 && d > lastDistance + 10;
+            if (turn != code || different || (missingCorner && (jumped || newApproach)))
             {
                 turn = code;
                 stage = Stage.None;
+                corner = null;
                 finalDistance = 0;
             }
+            if (info.Corner.HasValue) corner = info.Corner;
+            lastSeen = now;
             lastDistance = d;
             if (speed < 1) return;
-            string name = code == 3 ? "turn_left" : code == 4 ? "turn_right" : "exit_the_highway";
-            if (code == 7)
-            {
-                if (stage == Stage.None && d >= Math.Max(20, speed * 1.5f) && d <= Math.Min(300, speed * 10) && now >= readyAt) { Say(name); stage = Stage.Final; }
-                return;
-            }
+            string name = code == 3 ? "turn_left" : "turn_right";
 
             float movingLead = lead * (0.6f + 0.4f * Math.Min(1f, speed / 22f));
             float final = Math.Max(9, Math.Min(145, speed * movingLead));
@@ -61,7 +65,7 @@ namespace NavAi
             {
                 if (stage != Stage.Final && now >= readyAt)
                 {
-                    if (stage == Stage.Near && (now - lastSpoken < 4000 || d < speed)) return;
+                    if (stage == Stage.Advance && (now - lastSpoken < 2600 || d < speed * 1.25f)) return;
                     Say(name);
                     finalDistance = d;
                     finalSpeed = speed;
@@ -75,35 +79,28 @@ namespace NavAi
                 }
                 return;
             }
-            if (now < readyAt || stage != Stage.None || d > speed * 10) return;
+            if (now < readyAt || stage != Stage.None || d > speed * 11) return;
 
             // Leave enough time to hear the direction before the short turn call.
-            if (d >= speed * Math.Max(5f, lead + 1.65f) &&
-                (info.Cue != null || (d >= 75 && d <= 110)))
+            if (d > speed * 4f && d >= 75 && d <= 125)
             {
-                if (info.Cue != null) Say(name + info.Cue, d >= 75 && d <= 120 ? name + "_100" : name);
-                else Say(name + "_100");
-                stage = Stage.Near;
+                Say(name + "_100");
+                stage = Stage.Advance;
             }
-            else if (!audio.Basic && d >= 165 && d <= 210 && d >= speed * Math.Max(5.6f, lead + 2.25f))
-            {
-                Say(name + "_200");
-                stage = Stage.Distance;
-            }
-            else if (d >= 240 && d <= 305)
+            else if (d >= 240 && d <= 315 && d >= speed * 4f)
             {
                 Say(name + "_300");
-                stage = Stage.Distance;
+                stage = Stage.Advance;
             }
         }
 
-        private void Say(string clip, string fallback = null)
+        private void Say(string clip)
         {
             lastSpoken = Game.GameTime;
-            bool distance = clip.EndsWith("_100") || clip.EndsWith("_200") || clip.EndsWith("_300");
+            bool distance = clip.EndsWith("_100") || clip.EndsWith("_300");
             readyAt = lastSpoken + (distance ? 2400 : 2000);
             LastClip = clip;
-            audio.Play(clip, fallback);
+            audio.Play(clip);
         }
 
         public void PlayCalculating() => Say("calculating");

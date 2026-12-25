@@ -22,17 +22,19 @@ namespace NavAi
         private static string Point(Vector3 p) =>
             string.Format(C, "{0:F1},{1:F1},{2:F1}", p.X, p.Y, p.Z);
 
-        private int lastCode = -1, decisions = 900;
+        private int lastCode = -1, lastGuidance = -1, decisions = 900;
 
         public void Decision(NavigationInfo raw, NavigationInfo guidance, float speed, string clip)
         {
-            if (decisions == 0 || (lastCode == raw.Turn && clip == null)) return;
+            if (decisions == 0 || (lastCode == raw.Turn && lastGuidance == guidance.Direction && clip == null)) return;
             lastCode = raw.Turn;
+            lastGuidance = guidance.Direction;
             decisions--;
             try
             {
-                Write(string.Format(C, "t={0} code={1} distance={2:F1} request={3} guidance={4} ahead={5:F1} speed={6:F1}",
-                    Game.GameTime, raw.Turn, raw.Distance, clip ?? "-", guidance.Turn, guidance.Distance, speed));
+                Write(string.Format(C, "t={0} code={1} distance={2:F1} request={3} guidance={4} ahead={5:F1} speed={6:F1} corner={7}",
+                    Game.GameTime, raw.Turn, raw.Distance, clip ?? "-", guidance.Direction, guidance.Distance, speed,
+                    guidance.Corner.HasValue ? Point(guidance.Corner.Value) : "-"));
             }
             catch (IOException) { decisions = 0; }
             catch (UnauthorizedAccessException) { decisions = 0; }

@@ -34,6 +34,8 @@ namespace NavAi
                     int turn = direction.GetResult<int>();
                     float dist = distance.GetResult<float>();
 
+                    if (turn < 1 || turn > 8 || !(dist >= 0 && dist <= 30000)) return null;
+
                     NavigationInfo info = new NavigationInfo();
 
                     info.Turn = turn;

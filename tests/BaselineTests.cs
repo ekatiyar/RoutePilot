@@ -172,6 +172,72 @@ public static class BaselineTests
         script.Step(500);
     }
 
+    private static void AdjacentLefts()
+    {
+        var nav = new NavigationManager();
+        nav.Reset();
+        var first = new Vector3 { X=2808.9f, Y=4410.9f, Z=48 };
+        var second = new Vector3 { X=2775.7f, Y=4404.3f, Z=48 };
+        nav.Update(new NavigationInfo { Turn=3, Distance=107.4f, Corner=first }, 41.3f);
+        Game.GameTime += 3234;
+        nav.Update(new NavigationInfo { Turn=3, Distance=16.5f, Corner=first }, 21.8f);
+        Game.GameTime += 1060;
+        nav.Update(new NavigationInfo { Turn=3, Distance=17.9f, Corner=second }, 17);
+        Expect("turn_left", "turn_left");
+    }
+
+    private static void SharpTurns()
+    {
+        foreach (var code in new[] { 6, 7 })
+        {
+            var script = Create(new Vehicle { Speed=44.9f, ClassType=VehicleClass.Super });
+            World.WaypointBlip = new Blip();
+            Input(script, code, 182.7f);
+            Input(script, code, 160);
+            Expect();
+            Input(script, code, 137);
+            Expect(code == 6 ? "turn_left" : "turn_right");
+            Game.GameTime += 1700;
+            Input(script, code, 63);
+            Expect();
+        }
+    }
+
+    private static void RecordedAdvances()
+    {
+        var nav = new NavigationManager();
+        nav.Reset();
+        nav.Update(new NavigationInfo { Turn=4, Distance=217.7f }, 41.8f);
+        Expect();
+        Game.GameTime += 2600;
+        nav.Update(new NavigationInfo { Turn=4, Distance=110 }, 40);
+        Expect("turn_right");
+        nav.Reset();
+        nav.Update(new NavigationInfo { Turn=3, Distance=122.5f }, 26.8f);
+        Expect("turn_left_100");
+        Game.GameTime += 2700;
+        nav.Update(new NavigationInfo { Turn=3, Distance=51 }, 26);
+        Expect("turn_left");
+    }
+
+    private static void HighwayLookahead()
+    {
+        Function.Available = true;
+        Function.Earlier = 66;
+        Function.Target = 194;
+        Function.BendAt = 280;
+        var script = Create(new Vehicle { Speed=40 });
+        World.WaypointBlip = new Blip();
+        Input(script, 2, 0);
+        Expect();
+        Input(script, 2, 0);
+        Expect("turn_right_300");
+        Function.Available = false;
+        Function.Earlier = 0;
+        Function.Target = 256;
+        Function.BendAt = 80;
+    }
+
     private static void JunctionGeometry()
     {
         Function.Available = true;
@@ -193,7 +259,7 @@ public static class BaselineTests
         var nav = new NavigationManager();
         nav.Reset();
         foreach (float d in new[] {300f, 200, 100, 30, 17})
-            nav.Update(new NavigationInfo { Turn=4, Distance=d, Cue=d >= 100 ? "_light" : null }, 5);
+            nav.Update(new NavigationInfo { Turn=4, Distance=d }, 5);
         Expect();
         nav.Update(new NavigationInfo { Turn=4, Distance=11 }, 5);
         Expect("turn_right");
@@ -272,43 +338,25 @@ public static class BaselineTests
             }
         }
         ScriptSettings.Timing = null;
-        Function.Available = true;
-        foreach (var tier in new[] { "Premium", "Basic", "Automatic" })
-        {
-            ScriptSettings.Tier = tier;
-            var script = Create(new Vehicle { Speed=12, ClassType=tier == "Premium" ? VehicleClass.Sedans : VehicleClass.Super });
-            World.WaypointBlip = new Blip();
-            Input(script, 4, 90);
-            Input(script, 4, 80);
-            Expect(tier == "Basic" ? "turn_right_100" : "turn_right_light");
-            if (AudioPlayer.LastBasic != (tier == "Basic")) throw new Exception("Voice tier mismatch");
-        }
-        Function.Available = false;
-        ScriptSettings.Tier = null;
     }
 
     private static void FastApproach()
     {
-        foreach (var tier in new[] { VehicleClass.Sedans, VehicleClass.Super })
-        {
-            var car = new Vehicle { ClassType=tier, Speed=35.3f };
-            var script = Create(car);
-            World.WaypointBlip = new Blip();
-            Input(script, 3, 93.7f);
-            if (AudioPlayer.LastBasic != (tier == VehicleClass.Sedans)) throw new Exception("Automatic voice mismatch");
-            Expect("turn_left");
-            Input(script, 3, 75.6f);
-            Input(script, 3, 59);
-            Input(script, 3, 42);
-            Expect();
-            script = Create(car);
-            World.WaypointBlip = new Blip();
-            Input(script, 4, 205);
-            if (tier == VehicleClass.Super) Expect("turn_right_200");
-            else Expect();
-            for (int i=1; i<=6; i++) Input(script, 4, 205-17*i);
-            Expect("turn_right");
-        }
+        var car = new Vehicle { Speed=35.3f };
+        var script = Create(car);
+        World.WaypointBlip = new Blip();
+        Input(script, 3, 93.7f);
+        Expect("turn_left");
+        Input(script, 3, 75.6f);
+        Input(script, 3, 59);
+        Input(script, 3, 42);
+        Expect();
+        script = Create(car);
+        World.WaypointBlip = new Blip();
+        Input(script, 4, 205);
+        Expect();
+        for (int i=1; i<=6; i++) Input(script, 4, 205-17*i);
+        Expect("turn_right");
     }
 
     private static void EarlyGeometry()
@@ -316,17 +364,14 @@ public static class BaselineTests
         Function.Available = true;
         Function.BendAt = 290;
         Function.Earlier = 256;
-        foreach (var tier in new[] { VehicleClass.Sedans, VehicleClass.Super })
-        {
-            var script = Create(new Vehicle { ClassType=tier, Speed=32 });
-            World.WaypointBlip = new Blip();
-            Input(script, 2, 0);
-            Expect();
-            Input(script, 2, 0);
-            Expect("turn_right_300");
-            Input(script, 2, 0);
-            Expect();
-        }
+        var script = Create(new Vehicle { Speed=32 });
+        World.WaypointBlip = new Blip();
+        Input(script, 2, 0);
+        Expect();
+        Input(script, 2, 0);
+        Expect("turn_right_300");
+        Input(script, 2, 0);
+        Expect();
         Function.Earlier = 0;
         Function.Available = false;
         Function.BendAt = 80;
@@ -334,71 +379,62 @@ public static class BaselineTests
 
     private static void SharedGuidance()
     {
-        foreach (var tier in new[] { VehicleClass.Sedans, VehicleClass.Super })
-        {
-            var car = new Vehicle { ClassType = tier, Speed = 12 };
-            var script = Create(car);
-            World.WaypointBlip = new Blip { Position = new Vector3 { X = 400 } };
-            Input(script, 4, 46);
-            Expect();
-            Input(script, 4, 25);
-            Input(script, 3, 24);
-            Input(script, 4, 18);
-            Expect("turn_right");
-            AudioPlayer.Stopped = false;
-            World.WaypointBlip = null;
-            script.Step(500);
-            Expect();
-            if (!AudioPlayer.Stopped) throw new Exception("Cancel should stop speech");
-            World.WaypointBlip = new Blip();
-            Input(script, 3, 95);
-            Expect("turn_left_100");
-            AudioPlayer.Stopped = false;
-            ScriptSettings.VoiceEnabled = false;
-            script.Step(500);
-            if (!AudioPlayer.Stopped) throw new Exception("Mute should stop speech");
-        }
+        var car = new Vehicle { Speed = 12 };
+        var script = Create(car);
+        World.WaypointBlip = new Blip { Position = new Vector3 { X = 400 } };
+        Input(script, 4, 46);
+        Expect();
+        Input(script, 4, 25);
+        Input(script, 3, 24);
+        Input(script, 4, 18);
+        Expect("turn_right");
+        AudioPlayer.Stopped = false;
+        World.WaypointBlip = null;
+        script.Step(500);
+        Expect();
+        if (!AudioPlayer.Stopped) throw new Exception("Cancel should stop speech");
+        World.WaypointBlip = new Blip();
+        Input(script, 3, 95);
+        Expect("turn_left_100");
+        AudioPlayer.Stopped = false;
+        ScriptSettings.VoiceEnabled = false;
+        script.Step(500);
+        if (!AudioPlayer.Stopped) throw new Exception("Mute should stop speech");
     }
 
     private static void QuietApproach()
     {
         var nav = new NavigationManager();
-        foreach (var cue in new string[] { null, "_next", "_light" })
-        {
-            nav.Reset();
-            nav.Update(new NavigationInfo { Turn=3, Distance=100, Cue=cue }, 15);
-            Game.GameTime += 2533;
-            nav.Update(new NavigationInfo { Turn=3, Distance=47 }, 26);
-            Game.GameTime += 1550;
-            nav.Update(new NavigationInfo { Turn=3, Distance=10 }, 26);
-            Expect("turn_left" + (cue ?? "_100"));
-            nav.Update(new NavigationInfo { Turn=4, Distance=61 }, 34);
-            Game.GameTime += 250;
-            nav.Update(new NavigationInfo { Turn=4, Distance=52 }, 34);
-            Expect("turn_right");
-        }
+        nav.Reset();
+        nav.Update(new NavigationInfo { Turn=3, Distance=100 }, 15);
+        Game.GameTime += 2533;
+        nav.Update(new NavigationInfo { Turn=3, Distance=47 }, 26);
+        Game.GameTime += 1550;
+        nav.Update(new NavigationInfo { Turn=3, Distance=10 }, 26);
+        Expect("turn_left_100");
+        nav.Update(new NavigationInfo { Turn=4, Distance=61 }, 34);
+        Game.GameTime += 250;
+        nav.Update(new NavigationInfo { Turn=4, Distance=52 }, 34);
+        Expect("turn_right");
         nav.Reset();
         nav.Update(new NavigationInfo { Turn=7, Distance=31 }, 29);
         Game.GameTime += 500;
         nav.Update(new NavigationInfo { Turn=7, Distance=15.8f }, 29);
-        Expect();
+        Expect("turn_right");
     }
 
     private static void FinalRetry()
     {
         var nav = new NavigationManager();
-        foreach (var cue in new string[] { null, "_light" })
-        {
-            nav.Reset();
-            nav.Update(new NavigationInfo { Turn=4, Distance=90, Cue=cue }, 16);
-            Expect(cue == null ? "turn_right_100" : "turn_right_light");
-            Game.GameTime += 500;
-            nav.Update(new NavigationInfo { Turn=4, Distance=29 }, 12);
-            Expect();
-            Game.GameTime += 4500;
-            nav.Update(new NavigationInfo { Turn=4, Distance=16 }, 8);
-            Expect("turn_right");
-        }
+        nav.Reset();
+        nav.Update(new NavigationInfo { Turn=4, Distance=90 }, 16);
+        Expect("turn_right_100");
+        Game.GameTime += 500;
+        nav.Update(new NavigationInfo { Turn=4, Distance=29 }, 12);
+        Expect();
+        Game.GameTime += 4500;
+        nav.Update(new NavigationInfo { Turn=4, Distance=16 }, 8);
+        Expect("turn_right");
     }
 
     private static void WaypointLifecycle()
@@ -524,7 +560,7 @@ public static class BaselineTests
         Expect("turn_right_100", "turn_right");
     }
 
-    private static void LightApproach()
+    private static void StraightLookahead()
     {
         var car = new Vehicle { Speed = 15, ClassType = VehicleClass.Super };
         Script script = Create(car);
@@ -532,9 +568,10 @@ public static class BaselineTests
         Function.Available = true;
         Input(script, 2, 0);
         Input(script, 2, 0);
-        Input(script, 4, 65);
+        Expect("turn_right_100");
+        Game.GameTime += 2600;
         Input(script, 4, 28);
-        Expect("turn_right_light");
+        Expect("turn_right");
         Function.Available = false;
     }
 
@@ -566,7 +603,7 @@ public static class BaselineTests
         World.WaypointBlip = new Blip();
         Input(next, 4, 85);
         Input(next, 4, 80);
-        Expect("turn_right_next");
+        Expect("turn_right_100");
         Function.Target = 256;
         Function.Available = false;
     }
@@ -577,6 +614,15 @@ public static class BaselineTests
         World.WaypointBlip = new Blip();
         for (int i=0; i<30; i++) Input(script, 8, 0);
         Expect("re_calculating");
+    }
+
+    private static void OffRoadVehicleWithGps()
+    {
+        var car = new Vehicle { ClassType = VehicleClass.OffRoad, Model = new Model { Hash = (int)VehicleHash.Bodhi2 } };
+        Script script = Create(car);
+        World.WaypointBlip = new Blip();
+        Input(script, 3, 100);
+        Expect("turn_left_100");
     }
 
     private static void VehicleTiers()
@@ -644,7 +690,7 @@ public static class BaselineTests
         Game.Player.Character.CurrentVehicle = new Vehicle { ClassType = VehicleClass.Sedans, Speed = 12 };
         Input(script, 3, 100);
         Expect("turn_left_100");
-        if (!AudioPlayer.Stopped || !AudioPlayer.LastBasic) throw new Exception("Vehicle switch should stop the Premium route and start Basic guidance");
+        if (!AudioPlayer.Stopped) throw new Exception("Vehicle switch should stop the previous route");
 
         AudioPlayer.Stopped = false;
         script.Abort();
@@ -675,9 +721,9 @@ public static class BaselineTests
     {
         foreach (Action test in new Action[] {
             TraceLimits, JunctionGeometry, SlowTraffic, RecordedBraking, MissedFinal, WaypointLifecycle, Thresholds, VehicleEligibility, Mute,
-            DirectionChangeAndReroute, LaneDrift, ConsecutiveSameDirection, QuietApproach, Overrides, TightTurns, StraightBeforeTurn, FastApproach, EarlyGeometry, SharedGuidance, FinalRetry, LightApproach, VehicleTiers, RecordedBends, AmbiguousJunction, StableCorrection, SettingsAreCached, VehicleSwitchAndAbort, TraceEnabled })
+            DirectionChangeAndReroute, LaneDrift, ConsecutiveSameDirection, QuietApproach, Overrides, TightTurns, StraightBeforeTurn, FastApproach, EarlyGeometry, SharedGuidance, FinalRetry, StraightLookahead, OffRoadVehicleWithGps, VehicleTiers, RecordedBends, AmbiguousJunction, StableCorrection, SettingsAreCached, VehicleSwitchAndAbort, TraceEnabled, SharpTurns, RecordedAdvances, HighwayLookahead, AdjacentLefts })
         {
-            try { test(); } catch (Exception e) { Console.Error.WriteLine(test.Method.Name + ": " + e.Message); Environment.ExitCode=1; continue; }
+            try { test(); } catch (Exception e) { AudioPlayer.Clips.Clear(); Function.Available = false; Function.BendAt=80; Console.Error.WriteLine(test.Method.Name + ": " + e.Message); Environment.ExitCode=1; continue; }
             Console.WriteLine("PASS " + test.Method.Name);
         }
     }
