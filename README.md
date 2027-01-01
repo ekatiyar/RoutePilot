@@ -1,138 +1,26 @@
-# RoutePilot
+# RoutePilot Enhanced
 
-**RoutePilot** brings realistic turn-by-turn voice navigation to **Grand Theft Auto V**. Simply set a waypoint, enter a supported vehicle, and RoutePilot will provide spoken driving directions to your destination, making every drive through Los Santos feel more immersive.
+Get spoken directions in GTA V Enhanced Story Mode. Set a waypoint, enter a car and drive. Guidance adapts to your speed, with advance warnings at 300 m or 100 m and a final call near the turn.
 
----
+This fork of [RoutePilot by BlaineCountyMods](https://github.com/smd-shafi/RoutePilot) improves turn detection and audio playback and simplifies the menu to one voice and guidance mode.
 
-## Enhanced Story Mode build
+## Install
 
-All supported vehicles use the original MP3 recordings and distance guidance. RoutePilot can give a 300 m or 100 m warning, then adjusts the final call to your speed. Open the RoutePilot phone contact or press K to change volume, voice announcements and timing.
+1. Install ScriptHookV, ScriptHookVDotNet for Enhanced, LemonUI.SHVDN3, iFruitAddon2 and NAudio with its dependencies.
+2. Keep the original RoutePilot recordings in `scripts/nav_audios`. Obtain them from the original mod separately.
+3. Build the DLL below. Back up your existing RoutePilot DLL and copy `out/RoutePilot.dll` into `scripts`.
+4. Press **K** or call RoutePilot to adjust volume, announcements and timing.
 
-Build with `bash build.sh`. Install `out/RoutePilot.dll` in the game's `scripts` folder. Keep the original `scripts/nav_audios/*.mp3` files, iFruitAddon2, LemonUI and NAudio dependencies in place. The build does not bundle the original recordings.
+Use a car and an active waypoint. Motorcycles, bicycles, boats, aircraft and trains are unsupported.
 
-## ✨ Features
+## Build and test
 
-- 🎙️ Realistic turn-by-turn voice navigation
-- 📍 Automatic waypoint detection
-- 🚗 Voice guidance while driving
-- ⚙️ In-game configuration menu
-- 🔊 Adjustable navigation voice volume
-- 🔇 Enable or disable voice announcements
-- ⌨️ Configurable menu hotkey
-- 🚀 Lightweight and performance-friendly
+Run from WSL with Windows interop, Roslyn and the dependencies installed in the game's scripts folder. Use Linux paths for both variables.
 
----
-
-## 📦 Requirements
-
-Before installing RoutePilot, make sure the following are installed:
-
-- ScriptHookV
-- ScriptHookVDotNet
-- LemonUI *(Required)*
-
----
-
-## 📥 Installation
-
-1. Install **ScriptHookV**.
-2. Install **ScriptHookVDotNet**.
-3. Install **LemonUI**.
-4. Copy all **RoutePilot** files into your GTA V `scripts` folder.
-5. Launch **GTA V Story Mode**.
-
----
-
-## 🚗 How to Use
-
-1. Enter a supported road vehicle (cars, SUVs, etc.).
-2. **Motorcycles and bicycles are not supported.**
-3. Place a waypoint on the map.
-4. Press the configured menu hotkey (**Default: `K`**).
-5. Enable or disable voice guidance and adjust the volume if desired.
-6. Start driving. RoutePilot will automatically announce upcoming turns as you approach them.
-
----
-
-## ⚙️ Configuration
-
-Edit **`RoutePilot.ini`** to customize RoutePilot.
-
-```ini
-[Navigation]
-VoiceAnnouncements=true
-Volume=20
-Key=K
-Timing=Early
-TraceRoute=True
+```sh
+export GTA_DIR="/mnt/e/Games/Grand Theft Auto V Enhanced"
+export CSC="/path/to/Roslyn/csc.exe"
+bash build.sh
 ```
 
-### Settings
-
-| Setting | Description |
-|---------|-------------|
-| `VoiceAnnouncements` | Enable or disable spoken navigation |
-| `Volume` | Navigation voice volume (0-100) |
-| `Key` | Opens the RoutePilot settings menu |
-| `Timing` | Standard, Early or Earlier |
-| `TraceRoute` | Log route samples and decisions to `scripts/RoutePilot.trace.log` |
-
----
-
-## 🎮 Controls
-
-| Key | Action |
-|-----|--------|
-| `K` *(Default)* | Open RoutePilot settings menu |
-
----
-
-## ⚠️ Known Limitations
-
-- Single Player only.
-- Requires an active waypoint.
-- Voice navigation works only in supported road vehicles.
-- Motorcycles, bicycles, boats, aircraft, and trains are currently unsupported.
-
----
-
-## 📋 Version 1.0
-
-Initial public release featuring:
-
-- Voice-guided GPS navigation
-- In-game settings menu
-- Adjustable voice volume
-- Customizable menu hotkey
-
----
-
-## 🛠️ Built With
-
-- ScriptHookV
-- ScriptHookVDotNet
-- LemonUI
-- NAudio
-
----
-
-## ❤️ Credits
-
-**Developer**
-
-- BlaineCountyMods
-
-**Libraries**
-
-- ScriptHookV
-- ScriptHookVDotNet
-- LemonUI
-- NAudio
-
----
-
-## 💬 Feedback
-
-Thank you for downloading **RoutePilot**!
-
-Bug reports, feature requests, and suggestions are always appreciated. More features and improvements are planned for future releases.
+The script compiles the plugin and runs the navigation and volume checks. Set `SCRIPT_SETTINGS_SOURCE` to the path of ScriptHookVDotNet’s `ScriptSettings.cs` to run the optional settings checks.

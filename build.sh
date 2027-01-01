@@ -1,6 +1,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
-game="/mnt/e/Games/Grand Theft Auto V Enhanced"
+game=${GTA_DIR:?Set GTA_DIR to the GTA V Enhanced installation directory in WSL}
 win=$(wslpath -w "$PWD")
 g=$(wslpath -w "$game")
 csc=${CSC:-"$PWD/out/compiler/csc.exe"}
