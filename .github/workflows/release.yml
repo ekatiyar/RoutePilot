@@ -1,0 +1,91 @@
+name: Release
+
+on:
+  push:
+    branches: [enhanced]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    paths:
+      - '**/*.cs'
+      - '*.csproj'
+      - 'build.sh'
+      - '.github/workflows/release.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'ekatiyar/RoutePilot' && !github.event.deleted
+    runs-on: windows-2022
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: version
+        shell: bash
+        run: |
+          tag="dev-$GITHUB_SHA"
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            tag="$GITHUB_REF_NAME"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: dotnet build NavAI.csproj -c Release
+      - name: Run tests
+        run: |
+          $bin = 'bin/Release/net48'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $csc = & $vswhere -latest -products * -find 'MSBuild\Current\Bin\Roslyn\csc.exe' | Select-Object -First 1
+          function RunChecks($name, $sources) {
+            & $csc /nologo /platform:x64 /target:exe "/out:$bin/$name.exe" @sources
+            if ($LASTEXITCODE) { throw "Failed to compile $name" }
+            & "$bin/$name.exe"
+            if ($LASTEXITCODE) { throw "$name failed" }
+          }
+          New-Item -ItemType Directory scripts
+          RunChecks Navigation @('NavigationSettings.cs', 'tests/BaselineTests.cs', 'Main.cs', 'NavManager.cs', 'NavInfo.cs', 'RouteTrace.cs', 'Landmarks.cs')
+          RunChecks Volume @('/reference:netstandard.dll', "/reference:$bin/NAudio.Core.dll", 'NavigationSettings.cs', 'tests/VolumeTests.cs', 'Audio.cs')
+          RunChecks Settings @("/reference:$bin/ScriptHookVDotNet3.dll", 'tests/SettingsTests.cs', 'NavigationSettings.cs')
+      - name: Package
+        run: |
+          New-Item -ItemType Directory package/scripts
+          Copy-Item bin/Release/net48/RoutePilot.dll package/scripts/
+          Copy-Item INSTALL.md package/
+          Compress-Archive package/* RoutePilot-${{ steps.version.outputs.tag }}.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mod
+          path: RoutePilot-*.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ needs.build.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mod
+      - name: Publish tested ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          asset="RoutePilot-$TAG.zip"
+          if gh release view "$TAG" --json assets,isDraft --jq 'select(.isDraft == false) | .assets[].name' | grep -Fxq "$asset"; then
+            echo "Already released $TAG"
+            exit 0
+          fi
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            test "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+            flags=(--verify-tag)
+            title="RoutePilot $TAG"
+          else
+            flags=(--prerelease --latest=false --target "$GITHUB_SHA")
+            title="RoutePilot preview ${GITHUB_SHA:0:8}"
+          fi
+          gh release create "$TAG" "$asset" "${flags[@]}" --title "$title" --generate-notes --notes "[Installation and requirements](https://github.com/$GH_REPO/blob/$GITHUB_SHA/INSTALL.md)"
